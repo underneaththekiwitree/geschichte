@@ -812,7 +812,7 @@
                         </div>
                         <div class="gallery-thumbs">
                             {{range .Images}}
-                            <img src="/uploads/{{.Filename}}" alt="Ereignisbild" onclick="openGallery({{$event.ID}})">
+                            <img src="/geschichte/uploads/{{.Filename}}" alt="Ereignisbild" onclick="openGallery({{$event.ID}})">
                             {{end}}
                         </div>
                     </div>
@@ -822,8 +822,8 @@
                 <template id="gallery-data-{{.ID}}">
                     {{range .Images}}
                     <div class="gallery-item">
-                        <a href="/uploads/{{.Filename}}" target="_blank">
-                            <img src="/uploads/{{.Filename}}" alt="Vollbild">
+                        <a href="/geschichte/uploads/{{.Filename}}" target="_blank">
+                            <img src="/geschichte/uploads/{{.Filename}}" alt="Vollbild">
                         </a>
                     </div>
                     {{end}}
@@ -832,7 +832,7 @@
                 <template id="edit-images-data-{{.ID}}">
                     {{range .Images}}
                     <div class="edit-img-chip">
-                        <img src="/uploads/{{.Filename}}" alt="Bild">
+                        <img src="/geschichte/uploads/{{.Filename}}" alt="Bild">
                         <button type="button" class="danger" onclick="deleteImage({{.ID}})">✕</button>
                     </div>
                     {{end}}
@@ -882,7 +882,7 @@
             <h3>Neues Ereignis eintragen</h3>
             <button type="button" onclick="document.getElementById('createModal').close()">✕</button>
         </div>
-        <form action="/events" method="POST">
+        <form action="/geschichte/events" method="POST">
             <div class="form-grid-3">
                 <label>
                     Epoche
@@ -975,7 +975,7 @@
             <button type="button" onclick="document.getElementById('epochsModal').close()">✕</button>
         </div>
 
-        <form class="epoch-create-row" action="/epochs" method="POST">
+        <form class="epoch-create-row" action="/geschichte/epochs" method="POST">
             <input type="text" name="name" required placeholder="Neue Epoche (z. B. Antike, Mittelalter, Industrialisierung)">
             <button type="submit" class="primary">+ Hinzufügen</button>
         </form>
@@ -983,11 +983,11 @@
         <div class="epoch-list">
             {{range .Epochs}}
             <div class="epoch-row">
-                <form action="/epochs/{{.ID}}/update" method="POST" style="display:flex; gap:0.5rem; flex:1; margin:0;">
+                <form action="/geschichte/epochs/{{.ID}}/update" method="POST" style="display:flex; gap:0.5rem; flex:1; margin:0;">
                     <input type="text" name="name" value="{{.Name}}" required>
                     <button type="submit">Speichern</button>
                 </form>
-                <form action="/epochs/{{.ID}}/delete" method="POST" style="margin:0;" onsubmit="return confirm('Epoche \'{{.Name}}\' wirklich löschen?');">
+                <form action="/geschichte/epochs/{{.ID}}/delete" method="POST" style="margin:0;" onsubmit="return confirm('Epoche \'{{.Name}}\' wirklich löschen?');">
                     <button type="submit" class="danger">Löschen</button>
                 </form>
             </div>
@@ -1141,7 +1141,7 @@
         }
 
         document.getElementById('detailEditBtn').onclick = () => openEdit(card);
-        document.getElementById('detailDeleteForm').action = `/events/${id}/delete`;
+        document.getElementById('detailDeleteForm').action = `/geschichte/events/${id}/delete`;
 
         const galleryContainer = document.getElementById('detailGalleryContainer');
         const galleryTpl = document.getElementById(`detail-gallery-data-${id}`);
@@ -1243,7 +1243,7 @@
         document.getElementById('editYear').value = card.dataset.year;
         document.getElementById('editTitle').value = card.dataset.title;
         document.getElementById('editDescription').value = card.dataset.description;
-        document.getElementById('editForm').action = `/events/${id}/update`;
+        document.getElementById('editForm').action = `/geschichte/events/${id}/update`;
 
         const imgTpl = document.getElementById(`edit-images-data-${id}`);
         const imgContainer = document.getElementById('editExistingImages');
@@ -1269,7 +1269,7 @@
     function deleteImage(imgId) {
         if (!confirm('Dieses Bild wirklich löschen?')) return;
         const form = document.getElementById('deleteImageForm');
-        form.action = `/images/${imgId}/delete`;
+        form.action = `/geschichte/images/${imgId}/delete`;
         form.submit();
     }
 
