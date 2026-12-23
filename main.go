@@ -27,6 +27,7 @@ type EventImage struct {
 	ID       int
 	EventID  int
 	Filename string
+	Name     string
 }
 
 type Event struct {
@@ -34,6 +35,7 @@ type Event struct {
 	EpochID     int
 	EpochName   string
 	Year        int
+	EndYear     sql.NullInt64
 	Title       string
 	Description string
 	Images      []EventImage
@@ -75,6 +77,7 @@ func main() {
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		epoch_id INTEGER NOT NULL DEFAULT 1,
 		year INTEGER NOT NULL,
+		end_year INTEGER,
 		title TEXT NOT NULL,
 		description TEXT NOT NULL,
 		FOREIGN KEY(epoch_id) REFERENCES epochs(id) ON DELETE RESTRICT
@@ -90,14 +93,47 @@ func main() {
 		_, _ = db.Exec("ALTER TABLE events ADD COLUMN epoch_id INTEGER NOT NULL DEFAULT 1;")
 	}
 
+	var endYearColCount int
+	_ = db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('events') WHERE name = 'end_year'").Scan(&endYearColCount)
+	if endYearColCount == 0 {
+		_, _ = db.Exec("ALTER TABLE events ADD COLUMN end_year INTEGER;")
+	}
+
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS event_images (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		event_id INTEGER NOT NULL,
 		filename TEXT NOT NULL,
+		name TEXT,
 		FOREIGN KEY(event_id) REFERENCES events(id) ON DELETE CASCADE
 	);`)
 	if err != nil {
 		log.Fatal("Tabellenfehler (event_images):", err)
+	}
+
+	var imageNameColCount int
+	_ = db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('event_images') WHERE name = 'name'").Scan(&imageNameColCount)
+	if imageNameColCount == 0 {
+		_, _ = db.Exec("ALTER TABLE event_images ADD COLUMN name TEXT;")
+	}
+
+	imageRows, err := db.Query("SELECT id, filename FROM event_images WHERE name IS NULL OR TRIM(name) = ''")
+	if err == nil {
+		type pendingImageName struct {
+			id       int
+			filename string
+		}
+		var pending []pendingImageName
+		for imageRows.Next() {
+			var image pendingImageName
+			if imageRows.Scan(&image.id, &image.filename) == nil {
+				pending = append(pending, image)
+			}
+		}
+		imageRows.Close()
+		for _, image := range pending {
+			name := strings.TrimSuffix(image.filename, filepath.Ext(image.filename))
+			_, _ = db.Exec("UPDATE event_images SET name = ? WHERE id = ?", name, image.id)
+		}
 	}
 
 	// Sicherstellen, dass mindestens eine Standard-Epoche existiert
@@ -123,6 +159,7 @@ func main() {
 	appMux.HandleFunc("POST /events/{id}/update", handleUpdateEvent)
 	appMux.HandleFunc("POST /events/{id}/delete", handleDeleteEvent)
 	appMux.HandleFunc("POST /images/{id}/delete", handleDeleteImage)
+	appMux.HandleFunc("POST /images/{id}/name", handleUpdateImageName)
 
 	appMux.HandleFunc("POST /epochs", handleCreateEpoch)
 	appMux.HandleFunc("POST /epochs/{id}/update", handleUpdateEpoch)
@@ -147,7 +184,7 @@ func saveUploadedImages(r *http.Request, eventID int) {
 		return
 	}
 	files := r.MultipartForm.File["images"]
-	for _, fileHeader := range files {
+	for index, fileHeader := range files {
 		if fileHeader.Filename == "" {
 			continue
 		}
@@ -171,7 +208,15 @@ func saveUploadedImages(r *http.Request, eventID int) {
 		dst.Close()
 
 		if err == nil {
-			_, _ = db.Exec("INSERT INTO event_images (event_id, filename) VALUES (?, ?)", eventID, newFilename)
+			uploadNameValues := r.MultipartForm.Value[fmt.Sprintf("upload_name_%d", index)]
+			imageName := ""
+			if len(uploadNameValues) > 0 {
+				imageName = strings.TrimSpace(uploadNameValues[0])
+			}
+			if imageName == "" {
+				imageName = strings.TrimSuffix(fileHeader.Filename, filepath.Ext(fileHeader.Filename))
+			}
+			_, _ = db.Exec("INSERT INTO event_images (event_id, filename, name) VALUES (?, ?, ?)", eventID, newFilename, imageName)
 		}
 	}
 }
@@ -193,7 +238,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := db.Query(`
-		SELECT e.id, e.epoch_id, COALESCE(ep.name, 'Ohne Epoche'), e.year, e.title, e.description
+		SELECT e.id, e.epoch_id, COALESCE(ep.name, 'Ohne Epoche'), e.year, e.end_year, e.title, e.description
 		FROM events e
 		LEFT JOIN epochs ep ON e.epoch_id = ep.id
 		ORDER BY e.year ASC, e.id ASC
@@ -209,7 +254,7 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 
 	for rows.Next() {
 		var e Event
-		if err := rows.Scan(&e.ID, &e.EpochID, &e.EpochName, &e.Year, &e.Title, &e.Description); err != nil {
+		if err := rows.Scan(&e.ID, &e.EpochID, &e.EpochName, &e.Year, &e.EndYear, &e.Title, &e.Description); err != nil {
 			http.Error(w, "Scan-Fehler", http.StatusInternalServerError)
 			return
 		}
@@ -217,12 +262,12 @@ func handleIndex(w http.ResponseWriter, r *http.Request) {
 		events = append(events, e)
 	}
 
-	imgRows, err := db.Query("SELECT id, event_id, filename FROM event_images ORDER BY id ASC")
+	imgRows, err := db.Query("SELECT id, event_id, filename, COALESCE(name, '') FROM event_images ORDER BY id ASC")
 	if err == nil {
 		defer imgRows.Close()
 		for imgRows.Next() {
 			var img EventImage
-			if err := imgRows.Scan(&img.ID, &img.EventID, &img.Filename); err == nil {
+			if err := imgRows.Scan(&img.ID, &img.EventID, &img.Filename, &img.Name); err == nil {
 				if idx, ok := eventMap[img.EventID]; ok {
 					events[idx].Images = append(events[idx].Images, img)
 				}
@@ -280,16 +325,44 @@ func handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	year, yearErr := strconv.Atoi(strings.TrimSpace(r.FormValue("year")))
 	title := strings.TrimSpace(r.FormValue("title"))
 	description := strings.TrimSpace(r.FormValue("description"))
+	endYearValue := strings.TrimSpace(r.FormValue("end_year"))
+	var endYear any
+	if endYearValue != "" {
+		parsedEndYear, parseErr := strconv.Atoi(endYearValue)
+		if parseErr != nil {
+			http.Error(w, "Das Ende muss eine Zahl oder leer sein.", http.StatusBadRequest)
+			return
+		}
+		endYear = parsedEndYear
+	}
 
 	if epochErr != nil || epochID <= 0 || yearErr != nil || title == "" || description == "" {
 		http.Error(w, "Bitte Epoche, Jahr (Zahl), Titel und Erklärung ausfüllen.", http.StatusBadRequest)
 		return
 	}
 
-	_, err = db.Exec("UPDATE events SET epoch_id = ?, year = ?, title = ?, description = ? WHERE id = ?", epochID, year, title, description, id)
+	_, err = db.Exec("UPDATE events SET epoch_id = ?, year = ?, end_year = ?, title = ?, description = ? WHERE id = ?", epochID, year, endYear, title, description, id)
 	if err != nil {
 		http.Error(w, "Fehler beim Aktualisieren", http.StatusInternalServerError)
 		return
+	}
+
+	imageRows, err := db.Query("SELECT id FROM event_images WHERE event_id = ?", id)
+	if err == nil {
+		var imageIDs []int
+		for imageRows.Next() {
+			var imageID int
+			if imageRows.Scan(&imageID) == nil {
+				imageIDs = append(imageIDs, imageID)
+			}
+		}
+		imageRows.Close()
+		for _, imageID := range imageIDs {
+			imageName := strings.TrimSpace(r.FormValue(fmt.Sprintf("image_name_%d", imageID)))
+			if imageName != "" {
+				_, _ = db.Exec("UPDATE event_images SET name = ? WHERE id = ?", imageName, imageID)
+			}
+		}
 	}
 
 	saveUploadedImages(r, id)
@@ -337,7 +410,33 @@ func handleDeleteImage(w http.ResponseWriter, r *http.Request) {
 		_, _ = db.Exec("DELETE FROM event_images WHERE id = ?", imgID)
 	}
 
+	if r.Header.Get("X-Requested-With") == "XMLHttpRequest" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	redirectApp(w, r)
+}
+
+func handleUpdateImageName(w http.ResponseWriter, r *http.Request) {
+	imgID, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "Ungültige Bild-ID", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "Ungültige Formulardaten", http.StatusBadRequest)
+		return
+	}
+	name := strings.TrimSpace(r.FormValue("name"))
+	if name == "" {
+		http.Error(w, "Bitte einen Bildnamen angeben.", http.StatusBadRequest)
+		return
+	}
+	if _, err := db.Exec("UPDATE event_images SET name = ? WHERE id = ?", name, imgID); err != nil {
+		http.Error(w, "Fehler beim Aktualisieren des Bildnamens", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func handleCreateEpoch(w http.ResponseWriter, r *http.Request) {

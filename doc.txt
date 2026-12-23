@@ -1,0 +1,53 @@
+Projektänderungen
+=================
+
+23.12.2026
+----------
+- Beim Ereignisdetail wird im Element mit der ID `detailYear` der Zeitraum angezeigt: mit vorhandenem optionalem Ende „<Jahr> bis <Jahr>“, ohne Ende weiterhin nur „<Jahr>“.
+- Die Bearbeitungsansicht wurde verbreitert (Dialog: 96vw, maximale Breite 1500px), damit sie auf großen Bildschirmen nahezu den gesamten Bildschirm einnimmt.
+- In der Bearbeitungsansicht besitzen bestehende Bilder jeweils ein frei editierbares Namensfeld. Die Namen werden beim Speichern des Ereignisses in der Datenbank aktualisiert und können nachträglich jederzeit geändert werden.
+- Die Tabelle `event_images` wurde um die Spalte `name` erweitert. Bestehende Bilder erhalten beim Start der Anwendung einen Namen aus ihrem bisherigen Dateinamen (Dateiendung entfernt). Neu hochgeladene Bilder erhalten standardmäßig den ursprünglichen Dateinamen ohne Dateiendung.
+- Bildnamen sind getrennt vom physischen Dateinamen in `uploads` gespeichert; eine Umbenennung verändert den Speicherpfad nicht.
+
+Vorangegangene Änderungen
+-------------------------
+- Ereignisse unterstützen ein optionales Endjahr (`end_year`) in der Tabelle `events` sowie in Formularen und Anzeige-Daten.
+- Bei ausreichend breitem Bildschirm werden Markdown-Editor und Vorschau in der Ereignis-Bearbeitung nebeneinander angezeigt; auf schmalen Bildschirmen übereinander.
+
+23.12.2026 – Fokus und Formularbedienung
+---------------------------------------
+- Die Position im Zeitstrahl wird in `localStorage` unter dem Schlüssel `geschichte.timeline.position` vorgemerkt (aktive Karten-ID und horizontale Scrollposition). Beim Neuladen nach dem Speichern eines Ereignisses wird bevorzugt die aktive Karten-ID wiederhergestellt und damit der aktuelle Fokus beibehalten.
+- Die Position wird bei Scrollbewegungen und beim Absenden des Bearbeitungsformulars aktualisiert.
+- Enter in einem Namensfeld eines bestehenden Bildes verhindert nun das Absenden beziehungsweise Schließen des Bearbeitungsdialogs. Das Feld kann so fokussiert und per Enter bestätigt/bedient werden, ohne dass das Modal geschlossen wird.
+- Für die Felder `editYear` und `editEndYear` wurden die nativen Zahlenspinner in WebKit-Browsern und Firefox ausgeblendet. Die Felder bleiben weiterhin numerische Eingabefelder für die manuelle Tastatureingabe.
+- Die Detailanzeige von Beginn und Ende wurde auf „Beginn <Jahr> bis Ende <Jahr>“ beziehungsweise „Beginn <Jahr>“ vereinheitlicht.
+
+23.12.2026 – Eingabeverhalten im Bearbeitungsfenster
+-------------------------------------------------
+- Die Detailanzeige zeigt ohne Zusatzwörter nur die Jahreszahl; bei vorhandenem Ende werden die beiden Jahreszahlen mit „bis“ dargestellt.
+- Enter außerhalb eines Bildnamenfeldes sendet das Bearbeitungsformular und speichert das Ereignis wie bisher.
+- Enter in einem Bildnamenfeld verhindert das Absenden des Ereignisformulars und speichert ausschließlich den Namen über den Bildnamen-Endpunkt `/images/<id>/name`.
+- Das Löschen eines Bildes erfolgt per XMLHttpRequest. Das Bearbeitungsfenster bleibt geöffnet und nur das gelöschte Bild wird aus der Liste entfernt.
+- Der Markdown-Editor passt seine Höhe an den Inhalt an. Interne Höhenbegrenzung und Vorschau-Scrollbegrenzung wurden entfernt, sodass das übergeordnete Bearbeitungsfenster für langen Inhalt gescrollt wird.
+
+23.12.2026 – Fokus- und Enter-Verhalten
+-------------------------------------
+- Beim Wachstum des Markdown-Editors werden die Scrollposition des übergeordneten Dialog-Inhalts und die Position des Dialog-Fensters vor und nach der Größenanpassung wiederhergestellt. Dadurch springt der Fokus bei normalen Buchstaben und bei neuen Zeilen nicht mehr zwischen verschiedenen Ansichten hin und her.
+- Enter in einem Bildnamenfeld speichert den Namen und entfernt sofort den Tastaturfokus vom Bildnamenfeld (`blur`). Das Ereignisformular wird dabei nicht abgesendet.
+- Enter außerhalb von Texteditor und Bildnamenfeld sendet das Bearbeitungsformular und schließt das Fenster. Enter im Markdown-Texteditor erzeugt weiterhin eine neue Zeile.
+- Ist das Bearbeitungsdialogfenster selbst fokussiert, löst Enter ebenfalls das Absenden des Ereignisformulars aus.
+- Enter auf Abbrechen-Schaltflächen behält deren normale Schaltflächenfunktion; nur relevante Formularfelder beziehungsweise das Dialogfenster lösen das Speichern aus.
+
+23.12.2026 – Bildlöschung und Upload-Namen
+------------------------------------------
+- Das Löschen eines bestehenden Bildes erfolgt weiterhin per XMLHttpRequest. Nach erfolgreicher Serverantwort wird die passende Bildkarte anhand ihrer Löschschaltfläche aus `#editExistingImages` entfernt; das Bearbeitungsfenster bleibt geöffnet.
+- Bei Auswahl neuer Dateien über den Mehrfach-Upload werden Vorschaukarten unter dem Upload-Feld erzeugt.
+- Zu jeder neu ausgewählten Datei gehört ein editierbares Namensfeld. Die Felder verwenden `upload_name_<Index>` und werden beim Speichern des Ereignisses an den Server übermittelt.
+- Beim Upload werden diese Namen für die neuen Datenbank-/Bildmetadaten verwendet; ohne eigenen Namen bleibt der ursprüngliche Dateiname ohne Dateiendung der Standardname.
+- Beim Öffnen eines anderen Ereignisses werden Vorschauen neuer Bilder und die Dateiauswahl zurückgesetzt.
+
+23.12.2026 – Sofortiges Entfernen gelöschter Bilder
+--------------------------------------------------
+- Bestehende Bildkarten erhalten in der Bearbeitungsansicht eine stabile `data-image-id`-Kennung.
+- Nach Bestätigung der Löschung wird die passende Karte sofort aus `#editExistingImages` entfernt, noch vor dem Abschluss oder vor einer möglichen Bestätigung durch „Änderungen speichern“.
+- Der Löschaufruf an den Server läuft parallel weiter; das Bearbeitungsfenster bleibt geöffnet.
