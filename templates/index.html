@@ -966,7 +966,7 @@
             <button type="button" onclick="document.getElementById('createModal').close()">✕</button>
         </div>
         <form action="/geschichte/events" method="POST">
-            <div class="form-grid-3">
+            <div class="form-grid-4">
                 <label>
                     Epoche
                     <select name="epoch_id" required>
@@ -976,8 +976,12 @@
                     </select>
                 </label>
                 <label>
-                    Jahr (z. B. 1789 oder -44)
+                    Beginn (Jahr)
                     <input type="number" name="year" required placeholder="1789">
+                </label>
+                <label>
+                    Ende (optional)
+                    <input type="number" name="end_year" placeholder="z. B. 1799">
                 </label>
                 <label>
                     Titel des Ereignisses
@@ -986,7 +990,7 @@
             </div>
             <label>
                 Genaue Erklärung (Markdown unterstützt: **fett**, *kursiv*, - Liste, > Zitat)
-                <textarea class="md-input" name="description" rows="5" required placeholder="### Ursachen&#10;- **Finanzkrise** und Misswirtschaft&#10;- *Aufklärung* als geistiger Nährboden"></textarea>
+                <textarea class="md-input" name="description" rows="5" placeholder="Optional: ### Ursachen&#10;- **Finanzkrise** und Misswirtschaft&#10;- *Aufklärung* als geistiger Nährboden"></textarea>
             </label>
             <div style="display: flex; justify-content: flex-end; gap: 0.5rem;">
                 <button type="button" onclick="document.getElementById('createModal').close()">Abbrechen</button>
@@ -1118,6 +1122,21 @@
 
     function restoreTimelinePosition() {
         if (!track) return;
+        const focusEvent = new URLSearchParams(window.location.search).get('focusEvent');
+        if (focusEvent) {
+            const focusedCard = cards.find(card => card.dataset.id === focusEvent);
+            if (focusedCard) {
+                const desired = focusedCard.offsetLeft + focusedCard.offsetWidth / 2 - track.clientWidth / 2;
+                track.scrollLeft = clampScroll(desired);
+                targetScrollLeft = clampScroll(desired);
+                activeCardId = null;
+                rememberTimelinePosition();
+                const cleanURL = new URL(window.location.href);
+                cleanURL.searchParams.delete('focusEvent');
+                window.history.replaceState({}, '', cleanURL);
+                return;
+            }
+        }
         try {
             const saved = JSON.parse(localStorage.getItem(timelinePositionKey));
             if (!saved) return;

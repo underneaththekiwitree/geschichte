@@ -295,18 +295,33 @@ func handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	year, yearErr := strconv.Atoi(strings.TrimSpace(r.FormValue("year")))
 	title := strings.TrimSpace(r.FormValue("title"))
 	description := strings.TrimSpace(r.FormValue("description"))
+	endYearValue := strings.TrimSpace(r.FormValue("end_year"))
+	var endYear any
+	if endYearValue != "" {
+		parsedEndYear, parseErr := strconv.Atoi(endYearValue)
+		if parseErr != nil {
+			http.Error(w, "Das Ende muss eine Zahl oder leer sein.", http.StatusBadRequest)
+			return
+		}
+		endYear = parsedEndYear
+	}
 
-	if err != nil || epochID <= 0 || yearErr != nil || title == "" || description == "" {
-		http.Error(w, "Bitte Epoche, Jahr (Zahl), Titel und Erklärung ausfüllen.", http.StatusBadRequest)
+	if err != nil || epochID <= 0 || yearErr != nil || title == "" {
+		http.Error(w, "Bitte Epoche, Jahr (Zahl) und Titel ausfüllen.", http.StatusBadRequest)
 		return
 	}
 
-	_, err = db.Exec("INSERT INTO events (epoch_id, year, title, description) VALUES (?, ?, ?, ?)", epochID, year, title, description)
+	result, err := db.Exec("INSERT INTO events (epoch_id, year, end_year, title, description) VALUES (?, ?, ?, ?, ?)", epochID, year, endYear, title, description)
 	if err != nil {
 		http.Error(w, "Fehler beim Speichern", http.StatusInternalServerError)
 		return
 	}
-	redirectApp(w, r)
+	eventID, err := result.LastInsertId()
+	if err != nil {
+		redirectApp(w, r)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("%s/?focusEvent=%d", basePath, eventID), http.StatusSeeOther)
 }
 
 func handleUpdateEvent(w http.ResponseWriter, r *http.Request) {

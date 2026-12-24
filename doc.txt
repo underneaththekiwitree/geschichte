@@ -51,3 +51,10 @@ Vorangegangene Änderungen
 - Bestehende Bildkarten erhalten in der Bearbeitungsansicht eine stabile `data-image-id`-Kennung.
 - Nach Bestätigung der Löschung wird die passende Karte sofort aus `#editExistingImages` entfernt, noch vor dem Abschluss oder vor einer möglichen Bestätigung durch „Änderungen speichern“.
 - Der Löschaufruf an den Server läuft parallel weiter; das Bearbeitungsfenster bleibt geöffnet.
+
+24.12.2026 – Neue Ereignisse
+----------------------------
+- Das Beschreibungsfeld beim Anlegen eines neuen Ereignisses ist optional; eine leere Beschreibung wird als leerer Text gespeichert.
+- Beim Anlegen kann nun ebenfalls ein optionales Endjahr angegeben werden. Das Feld wird in die Datenbankspalte `end_year` übernommen.
+- Nach dem erfolgreichen Anlegen wird die neue Ereignis-ID über den Query-Parameter `focusEvent` zurückgeleitet. Die Zeitstrahlansicht stellt die neue Karte anschließend in die Mitte und merkt die Position lokal vor.
+- Das Create-Modal verwendet für die Eingaben Epoche, Beginn, Ende und Titel ein vierteiliges Formular.
